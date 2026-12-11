@@ -1,0 +1,41 @@
+# [재사용 워크플로] PR 제목·브랜치명 검사
+# 규칙: docs/branching.md
+name: PR Lint
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: PR 제목 검사 (Conventional Commits)
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|perf|refactor|docs|chore|test|build|ci|revert)(\([a-z0-9-]+\))?!?: .+'
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "✅ 제목 OK: $TITLE"
+          else
+            echo "::error::PR 제목이 규칙에 맞지 않습니다: \"$TITLE\""
+            echo "::error::형식: <타입>(<범위>): <설명>  예) feat(plugin): 다중 선택 도구 추가"
+            exit 1
+          fi
+
+      - name: 브랜치 이름 검사
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          with_issue='^(feat|fix|hotfix|refactor|docs)/[0-9]+-[a-z0-9-]+$'
+          no_issue='^(chore|ci|dependabot)/[a-z0-9./_-]+$'
+          if [[ "$BRANCH" =~ $with_issue || "$BRANCH" =~ $no_issue ]]; then
+            echo "✅ 브랜치 OK: $BRANCH"
+          else
+            echo "::error::브랜치 이름이 규칙에 맞지 않습니다: \"$BRANCH\""
+            echo "::error::형식: <타입>/<이슈번호>-<설명>  예) feat/42-selection-tool"
+            exit 1
+          fi

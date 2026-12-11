@@ -1,0 +1,9 @@
+{
+  "name": "MyAsset",
+  "tree": {
+    "$path": "src",
+    "License": {
+      "$path": "LICENSE.txt"
+    }
+  }
+}

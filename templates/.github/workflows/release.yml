@@ -1,0 +1,14 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: Lanterva/.github/.github/workflows/release.yml@main
+    # with:
+    #   project: release.project.json
+    #   asset-name: MyAsset

@@ -1,0 +1,18 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  ci:
+    uses: Lanterva/.github/.github/workflows/luau-ci.yml@main
+    # with:
+    #   project: default.project.json
+    #   source-dir: src
+
+  pr-lint:
+    if: github.event_name == 'pull_request'
+    uses: Lanterva/.github/.github/workflows/pr-lint.yml@main

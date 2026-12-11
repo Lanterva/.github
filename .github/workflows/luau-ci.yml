@@ -1,0 +1,61 @@
+# [재사용 워크플로] 포맷·린트·빌드 검사
+# 호출 예시는 templates/.github/workflows/ci.yml 참고
+name: Luau CI
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: "빌드에 쓸 Rojo 프로젝트 파일"
+        type: string
+        default: "default.project.json"
+      source-dir:
+        description: "StyLua·selene 검사 대상 폴더"
+        type: string
+        default: "src"
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rokit으로 도구 설치
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+
+      - name: StyLua 포맷 검사
+        run: stylua --check "${{ inputs.source-dir }}"
+
+      - name: selene 린트
+        run: selene "${{ inputs.source-dir }}"
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rokit으로 도구 설치
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+
+      - name: Rojo 빌드
+        run: |
+          mkdir -p dist
+          rojo build "${{ inputs.project }}" -o "dist/${{ github.event.repository.name }}-${{ github.sha }}.rbxm"
+
+      - name: 리뷰용 빌드 첨부
+        uses: actions/upload-artifact@v4
+        with:
+          name: rbxm-build
+          path: dist/*.rbxm
+          retention-days: 14

@@ -1,0 +1,78 @@
+# [재사용 워크플로] 태그 → 배포용 .rbxm 빌드 → 비공개 GitHub Release
+# 절차: docs/release.md
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: "배포용 Rojo 프로젝트 파일 (테스트·디버그 코드 제외)"
+        type: string
+        default: "release.project.json"
+      asset-name:
+        description: "배포 파일 이름 (기본: 레포 이름)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 태그와 VERSION 파일 일치 확인
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          file_version="$(tr -d '[:space:]' < VERSION)"
+          if [[ "$tag" != "v${file_version}" ]]; then
+            echo "::error::태그($tag)와 VERSION 파일(v${file_version})이 다릅니다."
+            exit 1
+          fi
+          if [[ ! "$file_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION은 MAJOR.MINOR.PATCH 형식이어야 합니다: $file_version"
+            exit 1
+          fi
+          echo "version=$file_version" >> "$GITHUB_OUTPUT"
+
+      - name: Rokit으로 도구 설치
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+
+      - name: Version 속성 주입 후 빌드
+        id: build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ASSET_NAME: ${{ inputs.asset-name || github.event.repository.name }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          # 원본 프로젝트 파일은 건드리지 않고, 같은 폴더에 임시 사본을 만들어 빌드합니다.
+          dir="$(dirname "$PROJECT")"
+          tmp="$dir/.release-build.project.json"
+          jq --arg v "$VERSION" '.tree["$attributes"].Version = $v' "$PROJECT" > "$tmp"
+
+          mkdir -p dist
+          out="dist/${ASSET_NAME}-v${VERSION}.rbxm"
+          rojo build "$tmp" -o "$out"
+          rm "$tmp"
+
+          (cd dist && sha256sum "$(basename "$out")" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+          echo "file=$out" >> "$GITHUB_OUTPUT"
+
+      - name: GitHub Release 생성
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "${{ steps.build.outputs.file }}" dist/SHA256SUMS.txt \
+            --title "v${VERSION}" \
+            --generate-notes \
+            --verify-tag

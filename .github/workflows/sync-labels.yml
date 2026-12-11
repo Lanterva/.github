@@ -1,0 +1,68 @@
+# labels.yml을 조직의 모든 레포(아카이브 제외)에 동기화합니다.
+# 필요한 시크릿: LABEL_SYNC_TOKEN
+#   - Fine-grained PAT, Resource owner: Lanterva, Repository access: All repositories
+#   - Permissions: Issues (Read and write), Metadata (Read)
+name: Sync Labels
+
+on:
+  push:
+    branches: [main]
+    paths: [labels.yml]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "변경하지 않고 계획만 출력"
+        type: boolean
+        default: true
+  schedule:
+    - cron: "0 0 * * 1" # 매주 월요일 09:00 KST, 새 레포 반영용
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 라벨 동기화
+        env:
+          GH_TOKEN: ${{ secrets.LABEL_SYNC_TOKEN }}
+          ORG: ${{ github.repository_owner }}
+          DRY_RUN: ${{ inputs.dry-run || 'false' }}
+        run: |
+          pip install --quiet pyyaml
+          python3 - <<'PY'
+          import json, os, subprocess, yaml
+
+          org = os.environ["ORG"]
+          dry = os.environ["DRY_RUN"] == "true"
+
+          def gh(*args):
+              return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+
+          wanted = {l["name"]: l for l in yaml.safe_load(open("labels.yml"))}
+          repos = json.loads(gh("repo", "list", org, "--no-archived", "--limit", "500", "--json", "name"))
+
+          for repo in (r["name"] for r in repos):
+              full = f"{org}/{repo}"
+              current = {l["name"]: l for l in json.loads(
+                  gh("label", "list", "-R", full, "--limit", "500", "--json", "name,color,description"))}
+
+              for name, l in wanted.items():
+                  cur = current.get(name)
+                  if cur and cur["color"].lower() == l["color"].lower() and (cur["description"] or "") == l.get("description", ""):
+                      continue
+                  print(f"[{repo}] {'update' if cur else 'create'}: {name}")
+                  if not dry:
+                      gh("label", "create", name, "-R", full, "--force",
+                         "--color", l["color"], "--description", l.get("description", ""))
+
+              for name in current.keys() - wanted.keys():
+                  print(f"[{repo}] delete: {name}")
+                  if not dry:
+                      gh("label", "delete", name, "-R", full, "--yes")
+
+          print("dry-run: 변경 없음" if dry else "완료")
+          PY

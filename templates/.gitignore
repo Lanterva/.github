@@ -1,0 +1,14 @@
+# 빌드 결과
+dist/
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+.release-build.project.json
+
+# Rojo / luau-lsp
+sourcemap.json
+
+# OS
+.DS_Store
+Thumbs.db

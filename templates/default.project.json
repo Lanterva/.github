@@ -1,0 +1,12 @@
+{
+  "name": "MyAsset",
+  "tree": {
+    "$path": "src",
+    "Tests": {
+      "$path": "tests"
+    },
+    "Dev": {
+      "$path": "dev"
+    }
+  }
+}
